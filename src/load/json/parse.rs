@@ -1338,7 +1338,7 @@ impl<'loader> SkeletonJson<'loader> {
             for k in keys {
                 frames.push(get_f32(k, "time", 0.0));
                 draw_orders.push(
-                    read_draw_order(sd, k, sd.slots.len(), None)?
+                    read_draw_order(sd, k, None)?
                         .map(|o| o.into_iter().map(|i| SlotId(i as u16)).collect()),
                 );
             }
@@ -1369,7 +1369,7 @@ impl<'loader> SkeletonJson<'loader> {
             for k in keys {
                 frames.push(get_f32(k, "time", 0.0));
                 draw_orders.push(
-                    read_draw_order(sd, k, slots.len(), Some(&slots))?
+                    read_draw_order(sd, k, Some(&slots))?
                         .map(|o| o.into_iter().map(|i| i as u16).collect()),
                 );
             }
@@ -1496,13 +1496,13 @@ fn find_constraint(
 fn read_draw_order(
     sd: &SkeletonData,
     key: &Value,
-    slot_count: usize,
     folder: Option<&[SlotId]>,
 ) -> Result<Option<Vec<i32>>, JsonError> {
     let Some(changes) = key.get("offsets").and_then(Value::as_array) else {
         return Ok(None);
     };
-    let mut order = crate::load::DrawOrderBuilder::new(slot_count);
+    let slot_count = folder.map_or(sd.slots.len(), <[SlotId]>::len);
+    let mut order = crate::load::DrawOrderBuilder::new(slot_count, changes.len());
     for change in changes {
         let slot_name = get_str(change, "slot").unwrap_or("");
         let slot = find_slot(sd, slot_name, "draw order slot")?;

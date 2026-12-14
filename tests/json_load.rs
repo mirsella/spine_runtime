@@ -392,14 +392,20 @@ fn rejects_other_versions() {
 
 #[test]
 fn malformed_draw_order_reports_the_slot() {
-    let input = br#"{
-        "skeleton":{"spine":"4.2.0"},
-        "bones":[{"name":"root"}],
-        "slots":[{"name":"body","bone":"root"}],
-        "animations":{"idle":{"drawOrder":[{"offsets":[{"slot":"body","offset":-1}]}]}}
-    }"#;
-    assert!(matches!(Atlas::default().read_json(input),
-        Err(spine_runtime::load::JsonError::InvalidDrawOrder { slot }) if slot == "body"));
+    for offset in [-1, 1, 4_294_967_296_i64] {
+        let input = serde_json::json!({
+            "skeleton": {"spine": "4.2.0"},
+            "bones": [{"name": "root"}],
+            "slots": [{"name": "body", "bone": "root"}],
+            "animations": {"idle": {"drawOrder": [{"offsets": [
+                {"slot": "body", "offset": offset}
+            ]}]}}
+        });
+        assert!(matches!(
+            Atlas::default().read_json(input.to_string().as_bytes()),
+            Err(spine_runtime::load::JsonError::InvalidDrawOrder { slot }) if slot == "body"
+        ));
+    }
 }
 
 #[test]

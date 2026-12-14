@@ -65,37 +65,39 @@ pub use json::{JsonError, SkeletonJson};
 /// offsets before indexing and fill the remaining positions in setup order.
 struct DrawOrderBuilder {
     order: Vec<i32>,
-    unchanged: Vec<usize>,
+    unchanged: Vec<i32>,
     next: usize,
 }
 
 impl DrawOrderBuilder {
-    fn new(count: usize) -> Self {
+    fn new(count: usize, moved: usize) -> Self {
         Self {
             order: vec![-1; count],
-            unchanged: Vec::new(),
+            unchanged: Vec::with_capacity(count.saturating_sub(moved)),
             next: 0,
         }
     }
 
     fn move_slot(&mut self, slot: usize, shift: i32) -> Option<()> {
         let dest = slot.checked_add_signed(shift as isize)?;
-        if slot < self.next || slot >= self.order.len() || self.order.get(dest) != Some(&-1) {
+        if slot < self.next || slot >= self.order.len() {
             return None;
         }
-        self.unchanged.extend(self.next..slot);
-        self.order[dest] = slot as i32;
+        let target = self.order.get_mut(dest)?;
+        if *target != -1 {
+            return None;
+        }
+        self.unchanged.extend((self.next..slot).map(|i| i as i32));
+        *target = slot as i32;
         self.next = slot + 1;
         Some(())
     }
 
     fn finish(mut self) -> Vec<i32> {
-        let rest = self
-            .unchanged
-            .into_iter()
-            .chain(self.next..self.order.len());
-        for (slot, index) in self.order.iter_mut().filter(|v| **v == -1).zip(rest) {
-            *slot = index as i32;
+        let tail = (self.next..self.order.len()).map(|i| i as i32);
+        let free = self.order.iter_mut().filter(|v| **v == -1);
+        for (slot, index) in free.zip(self.unchanged.into_iter().chain(tail)) {
+            *slot = index;
         }
         self.order
     }

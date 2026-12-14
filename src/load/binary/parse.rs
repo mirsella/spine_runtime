@@ -1511,34 +1511,15 @@ fn read_draw_order(
     if change_count == 0 {
         return Ok(None);
     }
-    let mut draw_order = vec![-1i32; slot_count];
-    let mut unchanged = Vec::new();
-    let mut original_index = 0;
+    let mut order = crate::load::DrawOrderBuilder::new(slot_count);
     for _ in 0..change_count {
         let slot_idx = r.read_uvarint()?;
         let shift = r.read_varint(true)?;
-        let invalid = || BinaryError::InvalidDrawOrder { at: r.position() };
-        let dest = slot_idx
-            .checked_add_signed(shift as isize)
-            .ok_or_else(invalid)?;
-        if slot_idx < original_index || slot_idx >= slot_count || draw_order.get(dest) != Some(&-1)
-        {
-            return Err(invalid());
-        }
-        unchanged.extend(original_index..slot_idx);
-        draw_order[dest] = slot_idx as i32;
-        original_index = slot_idx + 1;
+        order
+            .move_slot(slot_idx, shift)
+            .ok_or(BinaryError::InvalidDrawOrder { at: r.position() })?;
     }
-    let mut rest = unchanged.into_iter().chain(original_index..slot_count);
-    for slot in &mut draw_order {
-        if *slot == -1 {
-            *slot = rest
-                .next()
-                .ok_or(BinaryError::InvalidDrawOrder { at: r.position() })?
-                as i32;
-        }
-    }
-    Ok(Some(draw_order))
+    Ok(Some(order.finish()))
 }
 
 #[test]

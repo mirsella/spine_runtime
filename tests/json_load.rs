@@ -33,9 +33,11 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use spine_runtime::atlas::Atlas;
-use spine_runtime::data::SkeletonData;
-use spine_runtime::load::{AtlasAttachmentLoader, SkeletonBinary, SkeletonJson};
+use spine_runtime::{
+    atlas::Atlas,
+    data::SkeletonData,
+    load::{AtlasAttachmentLoader, SkeletonBinary, SkeletonJson},
+};
 
 /// A skin's name and its `(slot, placeholder, attachment)` entries.
 type SkinEntries = (String, Vec<(u16, String, String)>);
@@ -382,10 +384,22 @@ fn rejects_other_versions() {
     let atlas = Atlas::default();
     let mut loader = AtlasAttachmentLoader::new(&atlas);
     let err = SkeletonJson::with_loader(&mut loader)
-        .read_str(r#"{"skeleton":{"spine":"4.2.43"}}"#)
+        .read_str(r#"{"skeleton":{"spine":"4.1.43"}}"#)
         .unwrap_err();
     assert!(matches!(
         err,
         spine_runtime::load::JsonError::UnsupportedVersion { .. }
+    ));
+}
+
+#[test]
+fn legacy_json_requires_compatible_constraints() {
+    let atlas = Atlas::default();
+    let legacy = br#"{"skeleton":{"spine":"4.2.43"},"bones":[{"name":"root"}]}"#;
+    assert_eq!(atlas.read_json(legacy).unwrap().bones[0].name, "root");
+    let constrained = br#"{"skeleton":{"spine":"4.2.43"},"ik":[{"name":"legacy"}]}"#;
+    assert!(matches!(
+        atlas.read_json(constrained),
+        Err(spine_runtime::load::JsonError::UnsupportedVersion { .. })
     ));
 }

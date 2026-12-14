@@ -42,19 +42,23 @@
     clippy::missing_panics_doc
 )]
 
-use crate::animation::{BEZIER_SIZE, compute_bezier_samples};
-use crate::data::attachment::{Attachment, Sequence, VertexData};
+use crate::{
+    animation::{BEZIER_SIZE, compute_bezier_samples},
+    data::attachment::{Attachment, Sequence, VertexData},
+};
 use std::sync::Arc;
 
-use crate::data::{
-    Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
-    BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
-    IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
-    PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData, SliderProperty,
-    SlotData, SlotId, SpacingMode, Timeline, ToProperty, TransformConstraintData,
-    TransformProperty,
+use crate::{
+    data::{
+        Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
+        BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
+        IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
+        PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData,
+        SliderProperty, SlotData, SlotId, SpacingMode, Timeline, ToProperty,
+        TransformConstraintData, TransformProperty,
+    },
+    load::AttachmentLoader,
 };
-use crate::load::AttachmentLoader;
 
 use super::reader::{BinaryError, BinaryReader};
 
@@ -1508,32 +1512,52 @@ fn read_draw_order(
         return Ok(None);
     }
     let mut draw_order = vec![-1i32; slot_count];
-    let mut unchanged = vec![0i32; slot_count.saturating_sub(change_count)];
-    let mut original_index: i32 = 0;
-    let mut unchanged_index = 0usize;
+    let mut unchanged = Vec::new();
+    let mut original_index = 0;
     for _ in 0..change_count {
-        let slot_idx = r.read_uvarint()? as i32;
-        while original_index != slot_idx {
-            unchanged[unchanged_index] = original_index;
-            unchanged_index += 1;
-            original_index += 1;
-        }
+        let slot_idx = r.read_uvarint()?;
         let shift = r.read_varint(true)?;
-        draw_order[(original_index + shift) as usize] = original_index;
-        original_index += 1;
+        let invalid = || BinaryError::InvalidDrawOrder { at: r.position() };
+        let dest = slot_idx
+            .checked_add_signed(shift as isize)
+            .ok_or_else(invalid)?;
+        if slot_idx < original_index || slot_idx >= slot_count || draw_order.get(dest) != Some(&-1)
+        {
+            return Err(invalid());
+        }
+        unchanged.extend(original_index..slot_idx);
+        draw_order[dest] = slot_idx as i32;
+        original_index = slot_idx + 1;
     }
-    while (original_index as usize) < slot_count {
-        unchanged[unchanged_index] = original_index;
-        unchanged_index += 1;
-        original_index += 1;
-    }
-    for i in (0..slot_count).rev() {
-        if draw_order[i] == -1 {
-            unchanged_index -= 1;
-            draw_order[i] = unchanged[unchanged_index];
+    let mut rest = unchanged.into_iter().chain(original_index..slot_count);
+    for slot in &mut draw_order {
+        if *slot == -1 {
+            *slot = rest
+                .next()
+                .ok_or(BinaryError::InvalidDrawOrder { at: r.position() })?
+                as i32;
         }
     }
     Ok(Some(draw_order))
+}
+
+#[test]
+fn draw_order_checks_signed_offsets_and_duplicate_destinations() {
+    let read = |bytes: &[u8]| read_draw_order(&mut BinaryReader::new(bytes), 3);
+    assert_eq!(
+        read(&[1, 2, 0xff, 0xff, 0xff, 0xff, 0x0f]).unwrap(),
+        Some(vec![0, 2, 1])
+    );
+    for invalid in [
+        &[1, 0, 0xff, 0xff, 0xff, 0xff, 0x0f][..],
+        &[2, 0, 1, 1, 0],
+        &[1, 2, 1],
+    ] {
+        assert!(matches!(
+            read(invalid),
+            Err(BinaryError::InvalidDrawOrder { .. })
+        ));
+    }
 }
 
 /// Copies `source`'s geometry into the linked `mesh`, points its deform

@@ -218,6 +218,20 @@ pub struct Atlas {
 }
 
 impl Atlas {
+    /// Resolve region paths against this atlas without retaining it in the skeleton.
+    pub fn read_json(&self, bytes: &[u8]) -> Result<crate::SkeletonData, crate::load::JsonError> {
+        let mut loader = crate::load::AtlasAttachmentLoader::new(self);
+        crate::load::SkeletonJson::with_loader(&mut loader).read_slice(bytes)
+    }
+
+    pub fn read_binary(
+        &self,
+        bytes: &[u8],
+    ) -> Result<crate::SkeletonData, crate::load::BinaryError> {
+        let mut loader = crate::load::AtlasAttachmentLoader::new(self);
+        crate::load::SkeletonBinary::with_loader(&mut loader).read(bytes)
+    }
+
     /// Parses `.atlas` text.
     ///
     /// # Errors

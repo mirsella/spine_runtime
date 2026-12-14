@@ -101,3 +101,18 @@ pub mod load;
 pub mod math;
 pub mod render;
 pub mod skeleton;
+
+pub use animation::{AnimationState, AnimationStateData, EntryId, TrackEntry};
+pub use atlas::Atlas;
+pub use data::{BlendMode, RegionAttachment, SkeletonData};
+pub use math::Color;
+pub use skeleton::{Physics, Skeleton, Slot};
+
+/// Errors while configuring a live skeleton by name.
+#[derive(Debug, thiserror::Error)]
+pub enum SpineError {
+    #[error(transparent)]
+    Skin(#[from] skeleton::SkinNotFound),
+    #[error(transparent)]
+    Animation(#[from] animation::AnimationNotFound),
+}

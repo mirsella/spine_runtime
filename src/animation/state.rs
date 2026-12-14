@@ -41,16 +41,21 @@
 
 #![allow(clippy::float_cmp)]
 
-use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hasher},
+    sync::Arc,
+};
 
-use crate::animation::apply::{apply_timeline, set_attachment_by_key, timeline_events};
-use crate::animation::curve::{curve_value1, search, sign};
-use crate::animation::{AnimationStateData, Event, MixFrom};
-use crate::data::animation::PropertyId;
-use crate::data::{Animation, AnimationId, SkeletonData, Timeline};
-use crate::skeleton::Skeleton;
+use crate::{
+    animation::{
+        AnimationStateData, Event, MixFrom,
+        apply::{apply_timeline, set_attachment_by_key, timeline_events},
+        curve::{curve_value1, search, sign},
+    },
+    data::{Animation, AnimationId, SkeletonData, Timeline, animation::PropertyId},
+    skeleton::Skeleton,
+};
 
 /// An animation with no timelines. Mixing to it fades a track back to the
 /// setup pose; see [`AnimationState::set_empty_animation`].
@@ -526,6 +531,42 @@ impl AnimationState {
     /// As [`Self::drain_events`], reusing `out`'s allocation.
     pub fn drain_events_into(&mut self, out: &mut Vec<StateEvent>) {
         out.append(&mut self.drained);
+    }
+
+    /// Drop delivered notifications without allocating an output vector.
+    /// Lifecycle bookkeeping still runs, including disposal of mixed-out entries.
+    pub fn discard_events(&mut self) {
+        self.drained.clear();
+    }
+
+    /// Look up the current entry without exposing a handle to the caller.
+    pub fn current(&self, track: usize) -> Option<&TrackEntry> {
+        self.entry(self.track(track)?)
+    }
+
+    pub fn current_mut(&mut self, track: usize) -> Option<&mut TrackEntry> {
+        self.entry_mut(self.track(track)?)
+    }
+
+    #[must_use]
+    pub fn current_animation(&self, track: usize) -> Option<&crate::data::Animation> {
+        self.data()
+            .data()
+            .animations
+            .get(self.current(track)?.animation.index())
+    }
+
+    /// Start and configure a track in one borrow, without retaining its entry ID.
+    pub fn play(
+        &mut self,
+        track: usize,
+        name: &str,
+        looping: bool,
+    ) -> Result<&mut TrackEntry, AnimationNotFound> {
+        let id = self.set_animation_by_name(track, name, looping)?;
+        Ok(self
+            .entry_mut(id)
+            .expect("a newly started track must be live"))
     }
 
     #[inline]

@@ -54,22 +54,24 @@
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::animation::{BEZIER_SIZE, compute_bezier_samples};
-use crate::data::attachment::{Attachment, Sequence, VertexData};
+use crate::{
+    animation::{BEZIER_SIZE, compute_bezier_samples},
+    data::attachment::{Attachment, Sequence, VertexData},
+};
 use std::sync::Arc;
 
-use crate::data::{
-    Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
-    BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
-    IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
-    PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData, SliderProperty,
-    SlotData, SlotId, SpacingMode, Timeline, ToProperty, TransformConstraintData,
-    TransformProperty,
+use crate::{
+    data::{
+        Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
+        BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
+        IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
+        PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData,
+        SliderProperty, SlotData, SlotId, SpacingMode, Timeline, ToProperty,
+        TransformConstraintData, TransformProperty,
+    },
+    load::{AttachmentLoader, AttachmentLoaderError, binary::timeline_duration},
+    math::Color,
 };
-use crate::load::AttachmentLoader;
-use crate::load::AttachmentLoaderError;
-use crate::load::binary::timeline_duration;
-use crate::math::Color;
 
 /// Spine version this loader accepts. A non-empty `skeleton.spine` field must
 /// start with it.
@@ -191,7 +193,20 @@ impl<'loader> SkeletonJson<'loader> {
         if let Some(sk) = root.get("skeleton") {
             sd.hash = get_str(sk, "hash").unwrap_or("").to_string();
             sd.version = get_str(sk, "spine").unwrap_or("").to_string();
-            if !sd.version.is_empty() && !sd.version.starts_with(TARGET_VERSION) {
+            // Animate exports an unconstrained subset whose JSON is identical
+            // in 4.2 and 4.3. Never silently drop the old constraint arrays.
+            let legacy = (sd.version == "4.2" || sd.version.starts_with("4.2."))
+                && ["ik", "path", "transform", "physics", "constraints"]
+                    .iter()
+                    .all(|key| {
+                        root.get(key)
+                            .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
+                    });
+            if !sd.version.is_empty()
+                && !legacy
+                && sd.version != TARGET_VERSION
+                && !sd.version.starts_with("4.3.")
+            {
                 return Err(JsonError::UnsupportedVersion {
                     found: sd.version.clone(),
                     expected: TARGET_VERSION.to_string(),

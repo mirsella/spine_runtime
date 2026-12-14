@@ -41,21 +41,16 @@
 
 #![allow(clippy::float_cmp)]
 
-use std::{
-    collections::HashMap,
-    hash::{BuildHasherDefault, Hasher},
-    sync::Arc,
-};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::Arc;
 
-use crate::{
-    animation::{
-        AnimationStateData, Event, MixFrom,
-        apply::{apply_timeline, set_attachment_by_key, timeline_events},
-        curve::{curve_value1, search, sign},
-    },
-    data::{Animation, AnimationId, SkeletonData, Timeline, animation::PropertyId},
-    skeleton::Skeleton,
-};
+use crate::animation::apply::{apply_timeline, set_attachment_by_key, timeline_events};
+use crate::animation::curve::{curve_value1, search, sign};
+use crate::animation::{AnimationStateData, Event, MixFrom};
+use crate::data::animation::PropertyId;
+use crate::data::{Animation, AnimationId, SkeletonData, Timeline};
+use crate::skeleton::Skeleton;
 
 /// An animation with no timelines. Mixing to it fades a track back to the
 /// setup pose; see [`AnimationState::set_empty_animation`].
@@ -533,30 +528,33 @@ impl AnimationState {
         out.append(&mut self.drained);
     }
 
-    /// Drop delivered notifications without allocating an output vector.
-    /// Lifecycle bookkeeping still runs, including disposal of mixed-out entries.
-    pub fn discard_events(&mut self) {
-        self.drained.clear();
-    }
-
     /// Look up the current entry without exposing a handle to the caller.
+    #[must_use]
     pub fn current(&self, track: usize) -> Option<&TrackEntry> {
         self.entry(self.track(track)?)
     }
 
+    /// Mutate the current entry without retaining a handle across updates.
     pub fn current_mut(&mut self, track: usize) -> Option<&mut TrackEntry> {
         self.entry_mut(self.track(track)?)
     }
 
+    /// Animation on the current entry, including an explicit empty animation.
     #[must_use]
-    pub fn current_animation(&self, track: usize) -> Option<&crate::data::Animation> {
-        self.data()
-            .data()
-            .animations
-            .get(self.current(track)?.animation.index())
+    pub fn current_animation(&self, track: usize) -> Option<&Animation> {
+        Some(animation(
+            self.data().data(),
+            self.current(track)?.animation,
+        ))
     }
 
     /// Start and configure a track in one borrow, without retaining its entry ID.
+    ///
+    /// # Errors
+    /// Returns [`AnimationNotFound`] if `name` is not in this skeleton.
+    ///
+    /// # Panics
+    /// Panics if the state fails to retain a newly created entry.
     pub fn play(
         &mut self,
         track: usize,

@@ -17,7 +17,9 @@ This crate is a translation of Esoteric Software's [`spine-cpp`](https://github.
 
 If you're unsure whether your use is covered, ask Esoteric Software.
 
-This release reads **Spine 4.3** exports, binary (`.skel`) or JSON, each paired with its `.atlas`. 4.2 exports won't load; re-export them from a 4.3 editor, or use the `v0.1.0` tag, the last 4.2 version.
+This release reads **Spine 4.3** exports, binary (`.skel`) or JSON, each paired with its `.atlas`.
+The Mighty Minions fork also reads unconstrained 4.2 JSON from our Animate converter.
+For 4.2 binaries, rebuild from the source JSON or use the `v0.1.0` runtime.
 
 ## Quick start
 

@@ -219,11 +219,18 @@ pub struct Atlas {
 
 impl Atlas {
     /// Resolve region paths against this atlas without retaining it in the skeleton.
+    ///
+    /// # Errors
+    /// Returns a loader error for invalid JSON or unresolved attachments.
     pub fn read_json(&self, bytes: &[u8]) -> Result<crate::SkeletonData, crate::load::JsonError> {
         let mut loader = crate::load::AtlasAttachmentLoader::new(self);
         crate::load::SkeletonJson::with_loader(&mut loader).read_slice(bytes)
     }
 
+    /// Load a binary skeleton using this atlas for region lookup.
+    ///
+    /// # Errors
+    /// Returns a loader error for invalid binary data or unresolved attachments.
     pub fn read_binary(
         &self,
         bytes: &[u8],

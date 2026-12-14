@@ -54,24 +54,22 @@
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::{
-    animation::{BEZIER_SIZE, compute_bezier_samples},
-    data::attachment::{Attachment, Sequence, VertexData},
-};
+use crate::animation::{BEZIER_SIZE, compute_bezier_samples};
+use crate::data::attachment::{Attachment, Sequence, VertexData};
 use std::sync::Arc;
 
-use crate::{
-    data::{
-        Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
-        BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
-        IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
-        PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData,
-        SliderProperty, SlotData, SlotId, SpacingMode, Timeline, ToProperty,
-        TransformConstraintData, TransformProperty,
-    },
-    load::{AttachmentLoader, AttachmentLoaderError, binary::timeline_duration},
-    math::Color,
+use crate::data::{
+    Animation, AnimationEvent, AnimationId, AttachmentId, AttachmentRef, BlendMode, BoneData,
+    BoneId, ConstraintData, ConstraintId, CurveFrames, EventData, EventId, FromProperty,
+    IkConstraintData, Inherit, PathConstraintData, PhysicsConstraintData, PhysicsProperty,
+    PositionMode, RotateMode, ScaleYMode, SkeletonData, Skin, SkinId, SliderData, SliderProperty,
+    SlotData, SlotId, SpacingMode, Timeline, ToProperty, TransformConstraintData,
+    TransformProperty,
 };
+use crate::load::AttachmentLoader;
+use crate::load::AttachmentLoaderError;
+use crate::load::binary::timeline_duration;
+use crate::math::Color;
 
 /// Native format. Unconstrained Animate exports from 4.2 are also accepted.
 pub const TARGET_VERSION: &str = "4.3";
@@ -204,11 +202,11 @@ impl<'loader> SkeletonJson<'loader> {
                         root.get(key)
                             .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty))
                     });
-            if !sd.version.is_empty()
-                && !legacy
-                && sd.version != TARGET_VERSION
-                && !sd.version.starts_with("4.3.")
-            {
+            let native = sd
+                .version
+                .strip_prefix(TARGET_VERSION)
+                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with('.'));
+            if !sd.version.is_empty() && !legacy && !native {
                 return Err(JsonError::UnsupportedVersion {
                     found: sd.version.clone(),
                     expected: TARGET_VERSION.to_string(),
@@ -718,7 +716,8 @@ impl<'loader> SkeletonJson<'loader> {
                 mesh.width = get_f32(map, "width", 0.0) * scale;
                 mesh.height = get_f32(map, "height", 0.0) * scale;
 
-                if let Some(source) = get_str(map, "source") {
+                // 4.2 called the linked mesh source "parent".
+                if let Some(source) = get_str(map, "source").or_else(|| get_str(map, "parent")) {
                     let source_slot = match get_str(map, "slot") {
                         Some(s) => find_slot(sd, s, "source mesh slot")?,
                         None => slot,
